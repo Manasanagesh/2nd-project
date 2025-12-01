@@ -1,0 +1,294 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  LineChart, Line, PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, 
+  CartesianGrid, Tooltip, Legend, ResponsiveContainer 
+} from 'recharts';
+import { 
+  AlertTriangle, ShieldCheck, Activity, Database, Server, Bell, 
+  Search, Menu, X, Cpu, Code 
+} from 'lucide-react';
+
+// --- Mock Data Generators ---
+const generateTransaction = () => {
+  const isFraud = Math.random() > 0.92; // 8% fraud chance
+  const amount = isFraud 
+    ? Math.floor(Math.random() * 5000) + 1000 
+    : Math.floor(Math.random() * 500) + 10;
+  
+  const locations = ['New York', 'London', 'Singapore', 'Mumbai', 'Tokyo', 'Unknown IP'];
+  const devices = ['Mobile', 'Desktop', 'ATM', 'POS Terminal'];
+  
+  return {
+    id: `TXN-${Math.floor(Math.random() * 1000000)}`,
+    time: new Date().toLocaleTimeString(),
+    amount: amount,
+    location: locations[Math.floor(Math.random() * locations.length)],
+    device: devices[Math.floor(Math.random() * devices.length)],
+    status: isFraud ? 'Fraud' : 'Legit',
+    riskScore: isFraud ? (Math.random() * (0.99 - 0.8) + 0.8).toFixed(2) : (Math.random() * 0.3).toFixed(2)
+  };
+};
+
+const CodeBlock = ({ title, language, code }) => (
+  <div className="bg-slate-900 rounded-lg overflow-hidden my-4 border border-slate-700 shadow-md">
+    <div className="bg-slate-800 px-4 py-2 flex justify-between items-center border-b border-slate-700">
+      <span className="text-sm font-mono text-blue-400 font-bold">{title}</span>
+      <span className="text-xs text-slate-400 uppercase">{language}</span>
+    </div>
+    <pre className="p-4 overflow-x-auto text-sm font-mono text-slate-300">
+      <code>{code}</code>
+    </pre>
+  </div>
+);
+
+const KPICard = ({ title, value, subtext, icon: Icon, color }) => (
+  <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100 flex items-start justify-between hover:shadow-md transition-shadow">
+    <div>
+      <p className="text-slate-500 text-sm font-medium mb-1">{title}</p>
+      <h3 className="text-2xl font-bold text-slate-800">{value}</h3>
+      {subtext && <p className={`text-xs mt-2 ${color === 'red' ? 'text-red-500' : 'text-emerald-500'}`}>{subtext}</p>}
+    </div>
+    <div className={`p-3 rounded-lg ${color === 'red' ? 'bg-red-50 text-red-600' : color === 'blue' ? 'bg-blue-50 text-blue-600' : 'bg-emerald-50 text-emerald-600'}`}>
+      <Icon size={24} />
+    </div>
+  </div>
+);
+
+export default function FraudDetectionDashboard() {
+  const [activeTab, setActiveTab] = useState('dashboard');
+  const [streamData, setStreamData] = useState([]);
+  const [alerts, setAlerts] = useState([]);
+  const [stats, setStats] = useState({ total: 0, fraud: 0, blocked: 0 });
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const newTxn = generateTransaction();
+      
+      setStreamData(prev => {
+        const updated = [...prev, newTxn].slice(-20); 
+        return updated;
+      });
+
+      setStats(prev => ({
+        total: prev.total + 1,
+        fraud: newTxn.status === 'Fraud' ? prev.fraud + 1 : prev.fraud,
+        blocked: newTxn.status === 'Fraud' ? prev.blocked + 1 : prev.blocked
+      }));
+
+      if (newTxn.status === 'Fraud') {
+        setAlerts(prev => [newTxn, ...prev].slice(0, 5)); 
+      }
+
+    }, 2000); 
+
+    return () => clearInterval(interval);
+  }, []);
+
+  const renderContent = () => {
+    switch (activeTab) {
+      case 'dashboard':
+        return (
+          <div className="space-y-6 animate-fadeIn">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-2xl font-bold text-slate-800">Real-Time Fraud Monitor</h2>
+              <span className="flex items-center gap-2 px-3 py-1 bg-green-100 text-green-700 rounded-full text-xs font-bold animate-pulse">
+                <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                SYSTEM ONLINE
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <KPICard title="Transactions Processed" value={stats.total.toLocaleString()} subtext="+12% vs last hour" icon={Activity} color="blue" />
+              <KPICard title="Fraud Attempts Detected" value={stats.fraud} subtext="High Severity" icon={AlertTriangle} color="red" />
+              <KPICard title="Amount Protected" value={`$${(stats.blocked * 1250).toLocaleString()}`} subtext="Estimated savings" icon={ShieldCheck} color="green" />
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <h3 className="text-lg font-semibold text-slate-800 mb-4">Transaction Stream (Live)</h3>
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={streamData}>
+                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                      <XAxis dataKey="time" hide />
+                      <YAxis stroke="#94a3b8" fontSize={12} />
+                      <Tooltip contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                      <Legend />
+                      <Line type="monotone" dataKey="amount" stroke="#3b82f6" strokeWidth={2} dot={false} activeDot={{ r: 8 }} name="Amount ($)" />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              <div className="bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                <h3 className="text-lg font-semibold text-slate-800 mb-4">Risk Distribution</h3>
+                <div className="h-64 flex items-center justify-center">
+                   <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={[
+                          { name: 'Safe', value: stats.total - stats.fraud },
+                          { name: 'Fraud', value: stats.fraud }
+                        ]}
+                        cx="50%" cy="50%" innerRadius={60} outerRadius={80} paddingAngle={5} dataKey="value"
+                      >
+                        <Cell key="cell-safe" fill="#10b981" />
+                        <Cell key="cell-fraud" fill="#ef4444" />
+                      </Pie>
+                      <Tooltip />
+                      <Legend verticalAlign="bottom" height={36}/>
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+              <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-red-50">
+                <h3 className="text-lg font-semibold text-red-700 flex items-center gap-2">
+                  <Bell size={20} /> Recent High-Risk Alerts
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-slate-500 uppercase bg-slate-50">
+                    <tr>
+                      <th className="px-6 py-3">Txn ID</th>
+                      <th className="px-6 py-3">Time</th>
+                      <th className="px-6 py-3">Amount</th>
+                      <th className="px-6 py-3">Location</th>
+                      <th className="px-6 py-3">Risk Score</th>
+                      <th className="px-6 py-3">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {alerts.length === 0 ? (
+                      <tr><td colSpan="6" className="px-6 py-4 text-center text-slate-500">No fraud detected yet. Monitoring...</td></tr>
+                    ) : (
+                      alerts.map((alert, idx) => (
+                        <tr key={idx} className="bg-white border-b hover:bg-slate-50">
+                          <td className="px-6 py-4 font-medium text-slate-900">{alert.id}</td>
+                          <td className="px-6 py-4">{alert.time}</td>
+                          <td className="px-6 py-4 font-bold text-red-600">${alert.amount}</td>
+                          <td className="px-6 py-4">{alert.location}</td>
+                          <td className="px-6 py-4">
+                            <span className="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs">
+                              {alert.riskScore}
+                            </span>
+                          </td>
+                          <td className="px-6 py-4">
+                            <button className="text-blue-600 hover:underline">Investigate</button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        );
+
+      case 'code':
+        return (
+          <div className="space-y-8">
+            <h2 className="text-2xl font-bold text-slate-800">System Codebase</h2>
+            <p className="text-slate-600">Core logic for ETL, Streaming, and Alerting.</p>
+
+            <div>
+              <h3 className="text-lg font-semibold text-slate-700 flex items-center gap-2 mb-2">
+                <Database size={18} /> 1. Data Acquisition & ETL
+              </h3>
+              <CodeBlock 
+                title="etl_process.py"
+                language="python"
+                code={`import sqlite3
+import pandas as pd
+
+conn = sqlite3.connect("fraud_detection.db")
+cursor = conn.cursor()
+
+cursor.execute("""
+    CREATE TABLE IF NOT EXISTS transactions (
+        transaction_id TEXT PRIMARY KEY,
+        amount REAL,
+        timestamp DATETIME,
+        is_fraud INTEGER
+    )
+""")
+
+# df.to_sql("transactions", conn, if_exists="replace", index=False)
+conn.commit()
+conn.close()
+print("ETL process completed.")`}
+              />
+            </div>
+
+            <div>
+              <h3 className="text-lg font-semibold text-slate-700 flex items-center gap-2 mb-2">
+                <Server size={18} /> 2. Real-Time Streaming
+              </h3>
+              <CodeBlock 
+                title="spark_streaming.py"
+                language="python"
+                code={`from pyspark.sql import SparkSession
+from pyspark.ml.classification import LogisticRegressionModel
+
+spark = SparkSession.builder.appName("FraudDetection").getOrCreate()
+
+# Read Stream
+transactions = spark.readStream \\
+      .schema(schema) \\
+      .csv("streaming_input/")
+
+model = LogisticRegressionModel.load("fraud_model")
+# predictions = model.transform(feature_df)`}
+              />
+            </div>
+          </div>
+        );
+      default: return null;
+    }
+  };
+
+  return (
+    <div className="flex h-screen bg-slate-50 font-sans text-slate-900 overflow-hidden">
+      <div className={`bg-slate-900 text-white transition-all duration-300 ${isSidebarOpen ? 'w-64' : 'w-20'} flex flex-col`}>
+        <div className="p-4 flex items-center justify-between border-b border-slate-800">
+          {isSidebarOpen && <span className="font-bold text-lg tracking-wide text-blue-400">FIN-GUARD</span>}
+          <button onClick={() => setIsSidebarOpen(!isSidebarOpen)} className="p-2 hover:bg-slate-800 rounded text-slate-400">
+            {isSidebarOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+        </div>
+        <nav className="flex-1 py-6 space-y-2 px-2">
+          {[{ id: 'dashboard', label: 'Dashboard', icon: Activity }, { id: 'code', label: 'Codebase', icon: Code }].map((item) => (
+            <button
+              key={item.id}
+              onClick={() => setActiveTab(item.id)}
+              className={`w-full flex items-center gap-4 px-4 py-3 rounded-lg transition-colors ${activeTab === item.id ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              <item.icon size={20} />
+              {isSidebarOpen && <span>{item.label}</span>}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <header className="bg-white h-16 border-b border-slate-200 flex items-center justify-between px-8">
+          <h1 className="text-xl font-bold text-slate-700">Financial Fraud Detection System</h1>
+          <div className="flex items-center gap-4">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+              <input type="text" placeholder="Search Transaction ID..." className="pl-10 pr-4 py-2 border border-slate-300 rounded-full text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+        </header>
+        <main className="flex-1 overflow-auto p-8 bg-slate-50/50">
+          <div className="max-w-6xl mx-auto">{renderContent()}</div>
+        </main>
+      </div>
+    </div>
+  );
+}
